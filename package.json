@@ -1,0 +1,13 @@
+{
+  "name": "beamng-passthrough-three-geospatial",
+  "private": true,
+  "workspaces": ["server", "browser"],
+  "scripts": {
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.7.0"
+  }
+}

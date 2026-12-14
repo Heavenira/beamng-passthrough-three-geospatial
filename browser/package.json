@@ -1,0 +1,10 @@
+{
+  "name": "@beamng-passthrough/browser",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "typecheck": "tsc -p ."
+  }
+}
