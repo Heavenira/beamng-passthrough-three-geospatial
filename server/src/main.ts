@@ -4,6 +4,8 @@ import { decodeGeometry, type BrowserToServerMessage } from '@beamng-passthrough
 import express from 'express';
 import { WebSocketServer, type RawData } from 'ws';
 
+import { PLY_PATH, savePly } from './ply';
+
 const port = Number(process.env.SERVER_PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error(`invalid SERVER_PORT: ${JSON.stringify(process.env.SERVER_PORT)}`);
@@ -19,6 +21,10 @@ function handleGeometry(data: RawData) {
     const indices = meshes.reduce((n, m) => n + (m.indices?.length ?? 0), 0);
     console.log(
       `geometry: ${meshes.length} meshes, ${vertices} vertices, ${indices} indices, ${(buffer.byteLength / 1e6).toFixed(1)} MB`,
+    );
+    savePly(meshes).then(
+      () => console.log(`saved ${PLY_PATH}`),
+      error => console.warn('could not save PLY', error),
     );
   } catch (error) {
     console.warn('bad geometry frame', error);
