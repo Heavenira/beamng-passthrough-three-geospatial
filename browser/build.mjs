@@ -8,7 +8,7 @@ const options = {
   format: 'iife',
   platform: 'browser',
   target: 'es2022',
-  minify: false,
+  minify: true,
   logLevel: 'info',
 };
 
