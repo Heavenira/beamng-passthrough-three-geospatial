@@ -8,6 +8,7 @@
     "typecheck": "tsc -p ."
   },
   "devDependencies": {
+    "@beamng-passthrough/shared": "*",
     "@types/three": "^0.187.0",
     "3d-tiles-renderer": "^0.5.4",
     "three": "^0.187.0"

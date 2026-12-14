@@ -13,8 +13,7 @@
 
 import type { GlobeControls } from '3d-tiles-renderer/three';
 import type { Mesh, PerspectiveCamera } from 'three';
-
-type Vec3 = [number, number, number];
+import type { Vec3 } from '@beamng-passthrough/shared';
 
 /** The story's window, with the originals saved by {@link RenderingController.setFPS}. */
 type StoryWindow = Window &
