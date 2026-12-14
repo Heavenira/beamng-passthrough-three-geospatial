@@ -15,6 +15,13 @@ import type { GlobeControls } from '3d-tiles-renderer/three';
 import type { Mesh, PerspectiveCamera } from 'three';
 import type { Vec3 } from '@beamng-passthrough/shared';
 
+/** A camera's position (ECEF meters) and Euler rotation (radians, applied in `rotationOrder`). */
+export interface CameraPose {
+  position: Vec3;
+  rotation: Vec3;
+  rotationOrder: string;
+}
+
 /** The story's window, with the originals saved by {@link RenderingController.setFPS}. */
 type StoryWindow = Window &
   typeof globalThis & {
@@ -129,6 +136,16 @@ export class CameraController {
    */
   getRotationOrder(): string {
     return this.#requireCam().rotation.order;
+  }
+
+  /**
+   * Position, rotation and rotation order read together from the same camera state, so they
+   * always belong to the same frame.
+   */
+  getPose(): CameraPose {
+    const cam = this.#requireCam();
+    const r = cam.rotation;
+    return { position: cam.position.toArray(), rotation: [r.x, r.y, r.z], rotationOrder: r.order };
   }
 
   /**
@@ -421,6 +438,27 @@ export class GeometryController {
 /** Render loop control. */
 export class RenderingController {
   constructor(private readonly storyWindow: StoryWindow) {}
+
+  /**
+   * Calls `callback` once per rendered frame. It runs on the story window's
+   * `requestAnimationFrame`, so it follows {@link RenderingController.setFPS} throttling and
+   * pauses while the tab is hidden. It runs alongside the story's own frame callbacks, so it can
+   * read state that is one frame behind.
+   * @returns A function that stops the callbacks.
+   */
+  onFrame(callback: (timestamp: number) => void): () => void {
+    const w = this.storyWindow;
+    let stopped = false;
+    const loop = (timestamp: number) => {
+      if (stopped) return;
+      callback(timestamp);
+      w.requestAnimationFrame(loop); // looked up each frame so a later setFPS patch applies
+    };
+    w.requestAnimationFrame(loop);
+    return () => {
+      stopped = true;
+    };
+  }
 
   /**
    * Throttles the story's render loop. Patches `requestAnimationFrame` in the story's window so

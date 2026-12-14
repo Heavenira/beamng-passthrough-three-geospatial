@@ -18,28 +18,28 @@ const server = createServer(app);
 const wss = new WebSocketServer({ server });
 
 wss.on('connection', socket => {
-  console.log('[server] browser connected');
+  console.log('browser connected');
 
   socket.on('message', data => {
     let message: BrowserToServerMessage;
     try {
       message = JSON.parse(data.toString());
     } catch {
-      console.warn('[server] ignoring non-JSON message');
+      console.warn('ignoring non-JSON message');
       return;
     }
     switch (message.type) {
-      case 'camera-position':
-        console.log('[server] camera position', message.position);
+      case 'camera-pose':
+        console.log('camera pose', message);
         break;
       default:
-        console.warn('[server] unknown message', message);
+        console.warn('unknown message', message);
     }
   });
 
-  socket.on('close', () => console.log('[server] browser disconnected'));
+  socket.on('close', () => console.log('browser disconnected'));
 });
 
 server.listen(port, '127.0.0.1', () => {
-  console.log(`[server] listening on http://127.0.0.1:${port}`);
+  console.log(`listening on http://127.0.0.1:${port}`);
 });
