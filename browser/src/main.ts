@@ -1,4 +1,4 @@
-import type { BrowserToServerMessage } from '@beamng-passthrough/shared';
+import { FRAMES_PATH, type BrowserToServerMessage } from '@beamng-passthrough/shared';
 
 import { GeoSpatialController } from './three-geospatial-controller';
 
@@ -8,6 +8,7 @@ const MESH_TRACKING_MS = 100;
 const controller = new GeoSpatialController();
 
 async function main() {
+  controller.overlay.start(`ws://127.0.0.1:${__SERVER_PORT__}${FRAMES_PATH}`);
   //controller.rendering.setFPS(4);
   await controller.controls.capture();
 

@@ -1,9 +1,11 @@
 import { createServer } from 'node:http';
 
-import { decodeGeometry, type BrowserToServerMessage } from '@beamng-passthrough/shared';
+import { decodeGeometry, FRAMES_PATH, type BrowserToServerMessage } from '@beamng-passthrough/shared';
 import express from 'express';
 import { WebSocketServer, type RawData } from 'ws';
 
+import { createFrameSource, readFrameConfig } from './frames/config';
+import { FrameServer } from './frames/frame-server';
 import { PLY_PATH, savePly } from './ply';
 
 const port = Number(process.env.SERVER_PORT ?? 3000);
@@ -38,7 +40,21 @@ app.get('/health', (_req, res) => {
 
 const server = createServer(app);
 // Geometry snapshots are large, so allow far more than ws's 100 MiB default.
-const wss = new WebSocketServer({ server, maxPayload: 1024 ** 3 });
+const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 ** 3 });
+
+const frameConfig = readFrameConfig();
+const frames = new FrameServer(createFrameSource(frameConfig));
+
+// Frames get their own socket so a large geometry upload can't hold them up.
+server.on('upgrade', (request, socket, head) => {
+  const { pathname } = new URL(request.url ?? '/', 'http://127.0.0.1');
+  const target = pathname === FRAMES_PATH ? frames.wss : pathname === '/' ? wss : undefined;
+  if (!target) {
+    socket.destroy();
+    return;
+  }
+  target.handleUpgrade(request, socket, head, ws => target.emit('connection', ws, request));
+});
 
 wss.on('connection', socket => {
   console.log('browser connected');
@@ -69,4 +85,7 @@ wss.on('connection', socket => {
 
 server.listen(port, '127.0.0.1', () => {
   console.log(`listening on http://127.0.0.1:${port}`);
+  console.log(
+    `frame source: ${frameConfig.source} (${frameConfig.width}x${frameConfig.height} @ ${frameConfig.fps} fps)`,
+  );
 });

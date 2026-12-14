@@ -1,6 +1,6 @@
 // https://takram-design-engineering.github.io/three-geospatial/?path=/story/clouds-3d-tiles-renderer-integration--fuji
 // Paste into the DevTools console (re-runnable). Builds a `GeoSpatialController` whose methods are grouped
-// into `.camera`, `.controls`, `.geometry` and `.rendering`, e.g. `controller.camera.getPosition()`.
+// into `.camera`, `.controls`, `.geometry`, `.rendering` and `.overlay`, e.g. `controller.camera.getPosition()`.
 // Constructing it does NOT hook anything, move the camera or throttle rendering: nothing happens until you
 // call a method.
 //
@@ -13,7 +13,7 @@
 
 import type { GlobeControls } from '3d-tiles-renderer/three';
 import type { Mesh, PerspectiveCamera } from 'three';
-import { encodeGeometry, type MeshData, type Vec3 } from '@beamng-passthrough/shared';
+import { decodeFrame, encodeGeometry, type DecodedFrame, type MeshData, type Vec3 } from '@beamng-passthrough/shared';
 
 /** A camera's position (ECEF meters) and Euler rotation (radians, applied in `rotationOrder`). */
 export interface CameraPose {
@@ -538,6 +538,103 @@ export class RenderingController {
   }
 }
 
+/**
+ * Draws the frames the server streams (screenshots of BeamNG) over the story. The pixels arrive on
+ * a dedicated WebSocket as raw RGBA, are kept only if newer than what's on screen, and are
+ * painted once per rendered frame onto a `<canvas>` that covers the page and ignores the mouse.
+ */
+export class OverlayController {
+  /** Updated once a second while running. */
+  readonly stats = { receivedFps: 0, drawnFps: 0, megabytesPerSecond: 0 };
+
+  #canvas: HTMLCanvasElement | undefined;
+  #socket: WebSocket | undefined;
+  #pending: DecodedFrame | undefined;
+  #running = false;
+  #stopDrawing: (() => void) | undefined;
+  #statsTimer: ReturnType<typeof setInterval> | undefined;
+  #received = 0;
+  #drawn = 0;
+  #bytes = 0;
+
+  constructor(
+    private readonly storyWindow: StoryWindow,
+    private readonly rendering: RenderingController,
+  ) {}
+
+  /**
+   * Connects to the server's frame socket and starts drawing. Reconnects if the connection drops.
+   * @param url e.g. `ws://127.0.0.1:3000/frames`
+   */
+  start(url: string): void {
+    if (this.#running) return;
+    this.#running = true;
+    this.#canvas ??= this.#createCanvas();
+    this.#connect(url);
+    this.#stopDrawing = this.rendering.onFrame(() => this.#draw());
+    this.#statsTimer = setInterval(() => {
+      this.stats.receivedFps = this.#received;
+      this.stats.drawnFps = this.#drawn;
+      this.stats.megabytesPerSecond = this.#bytes / 1e6;
+      this.#received = this.#drawn = this.#bytes = 0;
+    }, 1000);
+  }
+
+  /** Disconnects and removes the overlay canvas. */
+  stop(): void {
+    this.#running = false;
+    this.#socket?.close();
+    this.#socket = undefined;
+    this.#stopDrawing?.();
+    clearInterval(this.#statsTimer);
+    this.#canvas?.remove();
+    this.#canvas = undefined;
+    this.#pending = undefined;
+  }
+
+  #createCanvas(): HTMLCanvasElement {
+    const canvas = this.storyWindow.document.createElement('canvas');
+    // Fixed over the whole viewport, stretched to fit (so frames with another aspect ratio are
+    // distorted), and transparent to clicks so the globe stays interactive underneath.
+    canvas.style.cssText =
+      'position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:2147483647';
+    this.storyWindow.document.body.appendChild(canvas);
+    return canvas;
+  }
+
+  #connect(url: string): void {
+    const socket = new WebSocket(url);
+    socket.binaryType = 'arraybuffer';
+    this.#socket = socket;
+    socket.onmessage = event => {
+      try {
+        this.#pending = decodeFrame(event.data as ArrayBuffer); // replaces any frame not yet drawn
+        this.#received++;
+        this.#bytes += (event.data as ArrayBuffer).byteLength;
+      } catch (error) {
+        console.warn('bad frame from server', error);
+      }
+    };
+    socket.onclose = () => {
+      if (this.#running) setTimeout(() => this.#running && this.#connect(url), 1000);
+    };
+  }
+
+  #draw(): void {
+    const frame = this.#pending;
+    const canvas = this.#canvas;
+    if (!frame || !canvas) return;
+    this.#pending = undefined;
+    if (canvas.width !== frame.width || canvas.height !== frame.height) {
+      canvas.width = frame.width;
+      canvas.height = frame.height;
+    }
+    const pixels = new Uint8ClampedArray(frame.pixels.buffer as ArrayBuffer, frame.pixels.byteOffset, frame.pixels.byteLength);
+    canvas.getContext('2d')!.putImageData(new this.storyWindow.ImageData(pixels, frame.width, frame.height), 0, 0);
+    this.#drawn++;
+  }
+}
+
 export class GeoSpatialController {
   /** The story's window, resolved once when the controller is constructed. */
   readonly storyWindow: StoryWindow = findStoryWindow();
@@ -545,4 +642,5 @@ export class GeoSpatialController {
   readonly controls = new ControlsController(this.storyWindow, this.camera);
   readonly geometry = new GeometryController(this.storyWindow);
   readonly rendering = new RenderingController(this.storyWindow);
+  readonly overlay = new OverlayController(this.storyWindow, this.rendering);
 }

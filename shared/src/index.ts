@@ -1,5 +1,6 @@
 // Code and types shared between `server` and `browser` (and, later, mirrored by `beamng`).
 
+export * from './frame-format';
 export * from './geometry-format';
 
 /** `[x, y, z]`. */
