@@ -13,7 +13,7 @@
 
 import type { GlobeControls } from '3d-tiles-renderer/three';
 import type { Mesh, PerspectiveCamera } from 'three';
-import type { Vec3 } from '@beamng-passthrough/shared';
+import { encodeGeometry, type MeshData, type Vec3 } from '@beamng-passthrough/shared';
 
 /** A camera's position (ECEF meters) and Euler rotation (radians, applied in `rotationOrder`). */
 export interface CameraPose {
@@ -352,6 +352,33 @@ export class GeometryController {
       }
     }
     return out;
+  }
+
+  /**
+   * Every currently drawn mesh packed into one binary buffer, ready to send over a WebSocket:
+   * world-space ECEF positions as `f64` plus triangle indices. The layout is documented in
+   * `shared/src/geometry-format.ts`.
+   * @param maxAgeMs See {@link GeometryController.getMeshes}.
+   * @throws {Error} If {@link GeometryController.startMeshTracking} hasn't been called.
+   */
+  getGeometryBuffer(maxAgeMs = 300): ArrayBuffer {
+    const data: MeshData[] = this.getMeshes(maxAgeMs).map(mesh => {
+      mesh.updateWorldMatrix(true, false);
+      const e = mesh.matrixWorld.elements;
+      const pos = mesh.geometry.attributes.position;
+      const positions = new Float64Array(pos.count * 3);
+      for (let i = 0, o = 0; i < pos.count; i++) {
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        const z = pos.getZ(i);
+        positions[o++] = e[0] * x + e[4] * y + e[8] * z + e[12];
+        positions[o++] = e[1] * x + e[5] * y + e[9] * z + e[13];
+        positions[o++] = e[2] * x + e[6] * y + e[10] * z + e[14];
+      }
+      const index = mesh.geometry.index;
+      return { positions, indices: index ? new Uint32Array(index.array) : undefined };
+    });
+    return encodeGeometry(data);
   }
 
   /**

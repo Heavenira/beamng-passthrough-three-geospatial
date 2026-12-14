@@ -1,4 +1,10 @@
+import { readFileSync } from 'node:fs';
+
 import { context, build } from 'esbuild';
+
+// Keep real npm dependencies external, but bundle workspace packages (`@beamng-passthrough/*`),
+// which are TypeScript source that Node can't load directly.
+const { dependencies = {} } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 
 const options = {
   entryPoints: ['src/main.ts'],
@@ -7,7 +13,7 @@ const options = {
   format: 'esm',
   platform: 'node',
   target: 'node20',
-  packages: 'external',
+  external: Object.keys(dependencies),
   sourcemap: true,
   logLevel: 'info',
 };

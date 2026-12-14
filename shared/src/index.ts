@@ -1,4 +1,6 @@
-// Types only: no runtime code, so consumers should `import type` from here.
+// Code and types shared between `server` and `browser` (and, later, mirrored by `beamng`).
+
+export * from './geometry-format';
 
 /** `[x, y, z]`. */
 export type Vec3 = [number, number, number];

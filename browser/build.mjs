@@ -5,6 +5,11 @@ try {
   process.loadEnvFile(new URL('../.env', import.meta.url));
 } catch {}
 
+const geometryIntervalMs = Number(process.env.GEOMETRY_INTERVAL_MS ?? 5000);
+if (!(geometryIntervalMs > 0)) {
+  throw new Error(`invalid GEOMETRY_INTERVAL_MS: ${JSON.stringify(process.env.GEOMETRY_INTERVAL_MS)}`);
+}
+
 // Single self-contained IIFE so the output can be pasted into the browser console.
 const options = {
   entryPoints: ['src/main.ts'],
@@ -14,7 +19,10 @@ const options = {
   platform: 'browser',
   target: 'es2022',
   minify: true,
-  define: { __SERVER_PORT__: JSON.stringify(process.env.PORT ?? '3000') },
+  define: {
+    __SERVER_PORT__: JSON.stringify(process.env.SERVER_PORT ?? '3000'),
+    __GEOMETRY_INTERVAL_MS__: String(geometryIntervalMs),
+  },
   logLevel: 'info',
 };
 
